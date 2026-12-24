@@ -18,7 +18,11 @@ else()
     set(LUSTRE_ID ch.holtackers.lustretx.v3dev)
     set(LUSTRE_CODE LtxD)
 endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # Windows: no separate runtime to install
 project(LustreTX VERSION ${LUSTRE_VERSION})
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "On Windows, build with Clang: cmake -S . -B build -T ClangCL")   # FastMath.h
+endif()
 
 
 set(CMAKE_CXX_STANDARD 17)
@@ -119,6 +123,16 @@ if(LUSTRE_BUILD_TOOLS)
     target_link_libraries(LustreMeasure PRIVATE juce::juce_dsp juce::juce_audio_basics juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 
+    juce_add_console_app(LustrePanel PRODUCT_NAME "LustrePanel")
+    target_sources(LustrePanel PRIVATE Tools/Panel.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/HarmonicsDrawer.cpp)
+    target_compile_definitions(LustrePanel PRIVATE LUSTRE_PRODUCTION_IDENTITY=$<BOOL:${LUSTRE_PRODUCTION_IDENTITY}> LUSTRE_FEEDBACK_MODE=${feedback_index}
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="${LUSTRE_NAME}" LUSTRE_SNAPSHOT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(LustrePanel PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    if(LUSTRE_UI_IMAGES)
+        target_link_libraries(LustrePanel PRIVATE LustreUiAssets)
+        target_compile_definitions(LustrePanel PRIVATE LUSTRE_UI_ASSETS=1)
+    endif()
+
     juce_add_console_app(LustreHostTest PRODUCT_NAME "LustreHostTest")
     target_sources(LustreHostTest PRIVATE Tools/HostTest.cpp)
     target_compile_definitions(LustreHostTest PRIVATE LUSTRE_FEEDBACK_MODE=${feedback_index} LUSTRE_PLUGIN_ID="${LUSTRE_ID}" JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1)
@@ -128,9 +142,13 @@ if(LUSTRE_BUILD_TOOLS)
 
 endif()
 
-if(LUSTRE_BUILD_TOOLS AND APPLE)
+if(LUSTRE_BUILD_TOOLS)
     enable_testing()
-    add_test(NAME host.vst3 COMMAND LustreHostTest vst3 "$<TARGET_BUNDLE_DIR:LustreTX_VST3>")
+    if(APPLE)
+        add_test(NAME host.vst3 COMMAND LustreHostTest vst3 "$<TARGET_BUNDLE_DIR:LustreTX_VST3>")
+    else()
+        add_test(NAME host.vst3 COMMAND LustreHostTest vst3 "$<GENEX_EVAL:$<TARGET_PROPERTY:LustreTX_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
+    endif()
     add_test(NAME host.clap COMMAND LustreHostTest clap "$<TARGET_FILE:LustreTX_CLAP>")
 endif()
 

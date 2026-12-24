@@ -1,6 +1,6 @@
 # Lustre TX
 
-A mastering saturation plugin for macOS (VST3 and CLAP), built with [JUCE](https://juce.com). It adds subtle, dense harmonics rather than obvious distortion.
+A mastering saturation plugin for macOS, Windows and Linux (VST3 and CLAP), built with [JUCE](https://juce.com). It adds subtle, dense harmonics rather than obvious distortion.
 
 ![Lustre TX](docs/screenshot.png)
 
@@ -19,16 +19,20 @@ A mastering saturation plugin for macOS (VST3 and CLAP), built with [JUCE](https
 
 Latency is 3749 samples at 48 kHz (78 ms) and is reported to the host. It is meant for mixing and mastering, not for playing live through it.
 
+## Download and install
+
+Ready-made plugins for macOS, Windows and Linux are on the [releases page](https://github.com/Sengarion/LustreTX/releases), with instructions for each system.
+
 ## Build
 
-You need macOS 11 or later, Xcode, CMake 3.22 or later and Ninja. CMake downloads JUCE 9.0.5 and clap-juce-extensions the first time.
+You need CMake 3.22 or later. CMake downloads JUCE 9.0.5 and clap-juce-extensions the first time. The plugins end up in `build/LustreTX_artefacts/Release/VST3` and `.../CLAP`. Nothing is installed automatically.
+
+**macOS** (11 or later, with Xcode and Ninja):
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
-
-The plugins end up in `build/LustreTX_artefacts/Release/VST3` and `.../CLAP`. Copy them to `~/Library/Audio/Plug-Ins/VST3` and `~/Library/Audio/Plug-Ins/CLAP`. Nothing is installed automatically.
 
 If your host refuses the VST3, sign it again after building, because the build adds a file after signing:
 
@@ -36,7 +40,16 @@ If your host refuses the VST3, sign it again after building, because the build a
 codesign --force --deep --sign - "build/LustreTX_artefacts/Release/VST3/Lustre TX.vst3"
 ```
 
-It has only been built and tested on macOS (Apple silicon and Intel code). Windows and Linux are untested.
+**Linux** (with Ninja and GCC): the same two commands. The packages JUCE needs on Ubuntu are listed in [build.yml](.github/workflows/build.yml).
+
+**Windows** (Visual Studio with the Clang tools; the Microsoft compiler itself won't work):
+
+```bash
+cmake -S . -B build -A x64 -T ClangCL
+cmake --build build --config Release
+```
+
+GitHub builds and tests every version on macOS (Apple silicon and Intel), Windows and Linux (x64 and ARM). In a real host it has only been used on macOS so far.
 
 ### Tests
 
@@ -45,6 +58,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLUSTRE_BUILD_TOOLS=ON
 cmake --build build
 ctest --test-dir build -j 4
 ```
+
+On Windows, configure as above and add `--config Release` to the build and `-C Release` to `ctest`.
 
 ## Graphics
 

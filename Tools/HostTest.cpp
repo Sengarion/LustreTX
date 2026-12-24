@@ -5,7 +5,6 @@
 // parameters enumerate, state save -> change -> restore round-trips.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <clap/clap.h>
-#include <dlfcn.h>
 #include <cstdio>
 #include <vector>
 #include <cmath>
@@ -164,10 +163,11 @@ static int testVst3 (const juce::String& path)
 
 static int testClap (const char* path)
 {
-    void* lib = dlopen (path, RTLD_NOW | RTLD_LOCAL);
-    CHECK (lib != nullptr, "CLAP binary loads");
-    if (! lib) { std::printf ("  %s\n", dlerror()); return 1; }
-    auto* entry = (const clap_plugin_entry_t*) dlsym (lib, "clap_entry");
+    static juce::DynamicLibrary lib;   // stays loaded until the end
+    const bool loaded = lib.open (juce::String::fromUTF8 (path));
+    CHECK (loaded, "CLAP binary loads");
+    if (! loaded) return 1;
+    auto* entry = (const clap_plugin_entry_t*) lib.getFunction ("clap_entry");
     CHECK (entry != nullptr, "exports clap_entry");
     if (! entry) return 1;
     std::printf ("  CLAP version %u.%u.%u\n", entry->clap_version.major, entry->clap_version.minor, entry->clap_version.revision);
@@ -220,7 +220,7 @@ static int testClap (const char* path)
     double maxAbs = 0; bool finite = true;
     for (int b = 0; b < 200; ++b)
     {
-        for (int i = 0; i < 2048; ++i) inL[i] = inR[i] = 0.5f * (float) std::sin (2.0 * M_PI * 100.0 * (b * 2048 + i) / 48000.0);
+        for (int i = 0; i < 2048; ++i) inL[i] = inR[i] = 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 100.0 * (b * 2048 + i) / 48000.0);
         pl->process (pl, &pr);
         for (int i = 0; i < 2048; ++i) { finite &= std::isfinite (outL[i]); maxAbs = std::max (maxAbs, (double) std::abs (outL[i])); }
     }

@@ -1,0 +1,112 @@
+name: Build
+on:
+  push:
+    branches: [main, release]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  VERSION: 3.3.0
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS-universal, os: macos-latest, options: "-G Ninja" }
+          - { name: macOS-Intel-check, os: macos-15-intel, options: "-G Ninja -DCMAKE_OSX_ARCHITECTURES=x86_64" }
+          - { name: Linux-x64, os: ubuntu-22.04, options: "-G Ninja" }
+          - { name: Linux-arm64, os: ubuntu-22.04-arm, options: "-G Ninja" }
+          - { name: Windows-x64, os: windows-latest, options: "-A x64 -T ClangCL" }
+    steps:
+      - name: Get the source
+        run: git clone --depth 1 --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" "https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}" .
+      - name: Install what JUCE needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build xvfb fonts-dejavu-core ladspa-sdk libasound2-dev libfontconfig1-dev libfreetype-dev \
+            libx11-dev libxi-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - name: Build
+        run: |
+          say() { python3 -c "import sys; t=sys.stdin.read()[-9000:]; print('::$1 title=$2::'+t.replace('%','%25').replace('\r','').replace('\n','%0A'))"; }
+          { cmake -S . -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release -DLUSTRE_BUILD_TOOLS=ON && cmake --build build --config Release --parallel 4; } > build.log 2>&1 && ok=1 || ok=0
+          tail -n 40 build.log
+          if [ $ok = 0 ]; then { grep -nE 'error|Error|FAILED|undefined' build.log | cut -c1-300 | head -n 25 || true; echo ---; tail -n 8 build.log | cut -c1-300; } | say error "Build ${{ matrix.name }}"; exit 1; fi
+      - name: Test
+        run: |
+          say() { python3 -c "import sys; t=sys.stdin.read()[-9000:]; print('::$1 title=$2::'+t.replace('%','%25').replace('\r','').replace('\n','%0A'))"; }
+          run=""; if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          $run ctest --test-dir build -C Release -j 3 --output-on-failure > test.log 2>&1 && ok=1 || ok=0
+          cat test.log
+          if [ $ok = 1 ]; then tail -n 4 test.log | say notice "Tests ${{ matrix.name }}"; else { grep -E 'FAIL|Failed|failed|tests passed|Exception|SEGFAULT' test.log | cut -c1-200 | head -n 40; } | say error "Tests ${{ matrix.name }}"; exit 1; fi
+      - name: Draw the panel
+        run: |
+          p=$(find build -type f \( -name LustrePanel -o -name LustrePanel.exe \) -path '*artefacts*' | grep -v dSYM | head -n 1)
+          run=""; if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          $run "$p" panel.png
+      - name: Pack
+        run: |
+          out="Lustre-TX-${{ env.VERSION }}-${{ matrix.name }}"; mkdir "$out"
+          cp -R build/LustreTX_artefacts/Release/VST3/*.vst3 build/LustreTX_artefacts/Release/CLAP/*.clap LICENSE THIRD_PARTY_NOTICES.md "$out"
+          if [ "$RUNNER_OS" = macOS ]; then for p in "$out"/*.vst3 "$out"/*.clap; do codesign --force --deep --sign - "$p"; done; fi
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent "$out" "$out.zip" ;;
+            Windows) 7z a -tzip "$out.zip" "$out" > /dev/null ;;
+            *) zip -q -r "$out.zip" "$out" ;;
+          esac
+      - name: Test what is in the zip
+        run: |
+          z="Lustre-TX-${{ env.VERSION }}-${{ matrix.name }}"; mkdir unpacked
+          case "$RUNNER_OS" in macOS) ditto -x -k "$z.zip" unpacked ;; Windows) 7z x -ounpacked "$z.zip" > /dev/null ;; *) unzip -q "$z.zip" -d unpacked ;; esac
+          h=$(find build -type f \( -name LustreHostTest -o -name LustreHostTest.exe \) -path '*artefacts*' | grep -v dSYM | head -n 1)
+          run=""; if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          v="unpacked/$z/Lustre TX.vst3"; c="unpacked/$z/Lustre TX.clap"
+          case "$RUNNER_OS" in
+            macOS) for p in "$v" "$c"; do codesign --verify --deep --strict "$p"; done; c="$c/Contents/MacOS/Lustre TX" ;;
+            Windows) v=$(cygpath -w "$PWD/$v"); c=$(cygpath -w "$PWD/$c") ;;
+            *) v="$PWD/$v"; c="$PWD/$c" ;;
+          esac
+          { $run "$h" vst3 "$v" && $run "$h" clap "$c"; } > zip.log 2>&1 && ok=1 || ok=0
+          cat zip.log; find "unpacked/$z" -type f | sort
+          { grep -E 'PASS|FAIL' zip.log; python3 -c "import hashlib,os; print(os.path.getsize('$z.zip'), hashlib.sha256(open('$z.zip','rb').read()).hexdigest())"; find "unpacked/$z" -type f | sort | cut -c1-150 | head -n 20; } | python3 -c "import sys; print('::notice title=Zip ${{ matrix.name }}::'+sys.stdin.read().replace('\r','').replace('\n','%0A'))"
+          [ $ok = 1 ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lustre-TX-${{ env.VERSION }}-${{ matrix.name }}
+          path: Lustre-TX-${{ env.VERSION }}-${{ matrix.name }}.zip
+          if-no-files-found: error
+
+  # A push to the branch "release" makes a draft release with the zips. Publishing the draft makes the version tag.
+  release:
+    name: Draft release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: zips
+          merge-multiple: true
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git clone --depth 1 --branch release "https://github.com/$GITHUB_REPOSITORY" source
+          grep -q "set(LUSTRE_VERSION $VERSION)" source/CMakeLists.txt || { echo "VERSION differs from CMakeLists.txt"; exit 1; }
+          cd zips; rm -f ./*Intel-check*; [ "$(ls ./*.zip | wc -l)" = 4 ]; sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS.txt; cat SHA256SUMS.txt
+          gh release create "v$VERSION" ./*.zip SHA256SUMS.txt --draft --target release --title "Lustre TX $VERSION" --notes-file ../source/.github/release_notes.md
+          python3 -c "print('::notice title=Draft::'+open('SHA256SUMS.txt').read().replace('\n','%0A'))"
