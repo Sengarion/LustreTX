@@ -49,7 +49,7 @@ cmake -S . -B build -A x64 -T ClangCL
 cmake --build build --config Release
 ```
 
-GitHub builds and tests every version on macOS (Apple silicon and Intel), Windows and Linux (x64 and ARM). In a real host it has only been used on macOS so far.
+The Intel Mac, Windows and Linux (x64 and ARM) versions are built and tested on GitHub's machines, the Apple silicon version on a Mac. In a real host it has only been used on macOS so far.
 
 ### Tests
 
