@@ -73,4 +73,4 @@ Lustre TX is free software under the [GNU Affero General Public License, version
 
 ## Trademarks
 
-Lustre TX is an independent project. It is not affiliated with, endorsed by or connected to Rupert Neve Designs or any other maker of audio equipment or plugins. All trademarks belong to their owners. VST is a registered trademark of Steinberg Media Technologies GmbH.
+Lustre TX is an independent project. It is not affiliated with, endorsed by or connected to any other maker of audio equipment or plugins. All trademarks belong to their owners. VST is a registered trademark of Steinberg Media Technologies GmbH.

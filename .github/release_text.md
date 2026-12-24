@@ -30,5 +30,6 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Lustre TX.vst3" ~/
 
 - Latency is 78 ms at 48 kHz and is reported to the host. It is meant for mixing and mastering, not for playing live through it.
 - The automatic tests pass on all five versions. In a real host it has only been used on macOS so far, so reports from Windows and Linux are welcome.
+- How it works, with the full math: see the [wiki](https://github.com/Sengarion/LustreTX/wiki).
 
 Free software under the [GNU Affero General Public License, version 3](https://github.com/Sengarion/LustreTX/blob/main/LICENSE), without any warranty.
