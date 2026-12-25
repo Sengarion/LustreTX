@@ -42,14 +42,14 @@ codesign --force --deep --sign - "build/LustreTX_artefacts/Release/VST3/Lustre T
 
 **Linux** (with Ninja and GCC): the same two commands. The packages JUCE needs on Ubuntu are listed in [build.yml](.github/workflows/build.yml).
 
-**Windows** (Visual Studio with the Clang tools; the Microsoft compiler itself won't work):
+**Windows** (Visual Studio with the Clang tools; the Microsoft compiler itself won't work; on ARM, use `-A ARM64`):
 
 ```bash
 cmake -S . -B build -A x64 -T ClangCL
 cmake --build build --config Release
 ```
 
-The Intel Mac, Windows and Linux (x64 and ARM) versions are built and tested on GitHub's machines, the Apple silicon version on a Mac. In a real host it has only been used on macOS so far.
+The Intel Mac, Windows (x64 and ARM) and Linux (x64 and ARM) versions are built and tested on GitHub's machines, the Apple silicon version on a Mac. In a real host it has only been used on macOS so far.
 
 ### Tests
 
