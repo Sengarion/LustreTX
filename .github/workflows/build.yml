@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main, release]
+    branches: [main, release, builds]   # builds: for trying things out
   pull_request:
   workflow_dispatch:
 permissions:
@@ -24,6 +24,7 @@ jobs:
           - { name: Linux-x64, os: ubuntu-22.04, options: "-G Ninja" }
           - { name: Linux-arm64, os: ubuntu-22.04-arm, options: "-G Ninja" }
           - { name: Windows-x64, os: windows-latest, options: "-A x64 -T ClangCL" }
+          - { name: Windows-arm64, os: windows-11-arm, options: "-A ARM64 -T ClangCL" }
     steps:
       - name: Get the source
         run: git clone --depth 1 --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" "https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}" .
@@ -107,7 +108,7 @@ jobs:
         run: |
           git clone --depth 1 --branch release "https://github.com/$GITHUB_REPOSITORY" source
           grep -q "set(LUSTRE_VERSION $VERSION)" source/CMakeLists.txt || { echo "VERSION differs from CMakeLists.txt"; exit 1; }
-          cd zips; [ "$(ls ./*.zip | wc -l)" = 4 ]; sha256sum ./*.zip
+          cd zips; [ "$(ls ./*.zip | wc -l)" = 5 ]; sha256sum ./*.zip
           case "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null || echo none)" in
             none) gh release create "v$VERSION" ./*.zip --draft --target release --title "Lustre TX $VERSION" --notes-file ../source/.github/release_text.md ;;
             true) gh release upload "v$VERSION" ./*.zip --clobber; gh release edit "v$VERSION" --notes-file ../source/.github/release_text.md ;;
