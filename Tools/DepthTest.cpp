@@ -103,7 +103,9 @@ int main()
         Stereo s; for (auto& c : s) c.assign (96000, 0.0f); Rig r (voice (30, 30, true)); r.all (s); double m = 0; for (float v : s[0]) m = std::max (m, (double) std::abs (v));
         check (m < 1e-9, "Silence stays silent", m, ""); check (r.e.getLatency() == Rig (voice (30, 30, false)).e.getLatency(), "Latency unchanged", r.e.getLatency(), "samples");
     }
-    {   double t[2]; int j = 0; for (bool on : { false, true }) { double best = 1e9; for (int k = 0; k < 3; ++k) { auto a = noise (48000, 6, 0.5); Rig r (voice (15, -1, on)); const auto t0 = std::chrono::steady_clock::now(); r.all (a); best = std::min (best, std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 6 * 100); } t[j++] = best; }
+    {   // without and with Depth in turns, best of 7 each: otherwise a busy moment of the machine can hit only one of them
+        double t[2] = { 1e9, 1e9 };
+        for (int k = 0; k < 7; ++k) for (int on : { 0, 1 }) { auto a = noise (48000, 3, 0.5); Rig r (voice (15, -1, on == 1)); const auto t0 = std::chrono::steady_clock::now(); r.all (a); t[on] = std::min (t[on], std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 3 * 100); }
         check (t[1] < 1.35 * t[0], "CPU with Depth, Red alone, 4x (one core)", t[1], "%"); std::printf ("     without Depth %.3f %%\n", t[0]); }
     std::printf (failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures != 0;
